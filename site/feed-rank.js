@@ -42,9 +42,41 @@
     }
   }
 
+  function trimProfile(profile) {
+    const slugs = Object.keys(profile.items);
+    if (slugs.length > MAX_ITEMS) {
+      slugs.sort((a, b) => profile.items[a].t - profile.items[b].t);
+      for (const s of slugs.slice(0, slugs.length - MAX_ITEMS)) delete profile.items[s];
+    }
+    return profile;
+  }
+
+  /** Merge two profiles, keeping the largest counts/dwell per entry and the vote from the later timestamp. */
+  function mergeProfiles(a, b) {
+    const out = emptyProfile();
+    for (const src of [a, b]) {
+      const p = loadProfile(src);
+      for (const [slug, r] of Object.entries(p.items)) {
+        const cur = out.items[slug];
+        if (!cur) {
+          out.items[slug] = { ...r };
+        } else {
+          out.items[slug] = {
+            o: Math.max(cur.o, r.o),
+            i: Math.max(cur.i, r.i),
+            d: Math.max(cur.d, r.d),
+            m: r.t >= cur.t ? r.m : cur.m,
+            t: Math.max(cur.t, r.t),
+          };
+        }
+      }
+    }
+    return trimProfile(out);
+  }
+
   /**
    * Record one event. `event` is 'open', 'seen', 'more', 'less', 'neutral' or ['dwell', seconds].
-   * `day` is today's day number (days since 1970). Mutates and returns the profile.
+   * `day` is today's day number (days since 1970, fractional ok). Mutates and returns the profile.
    */
   function record(profile, slug, event, day) {
     const r = (profile.items[slug] ||= { o: 0, i: 0, d: 0, m: 0, t: 0 });
@@ -55,12 +87,7 @@
     else if (event === 'less') r.m = -1;
     else if (event === 'neutral') r.m = 0;
     else if (Array.isArray(event) && event[0] === 'dwell') r.d = Math.min(Math.round((r.d + Math.max(0, event[1])) * 10) / 10, 3600);
-    const slugs = Object.keys(profile.items);
-    if (slugs.length > MAX_ITEMS) {
-      slugs.sort((a, b) => profile.items[a].t - profile.items[b].t);
-      for (const s of slugs.slice(0, slugs.length - MAX_ITEMS)) delete profile.items[s];
-    }
-    return profile;
+    return trimProfile(profile);
   }
 
   /** How interested the reader has shown to be in each entry: Map(slug -> weight, negative for "less"). */
@@ -238,5 +265,5 @@
     return { opened, more, less, shown: Object.values(profile.items).filter((r) => r.i > 0).length, areas: [...areas.entries()].sort((a, b) => b[1] - a[1]) };
   }
 
-  globalThis.AutomaticaFeed = { VERSION, W, SIGNAL, emptyProfile, loadProfile, record, interests, rng, session, summary };
+  globalThis.AutomaticaFeed = { VERSION, W, SIGNAL, emptyProfile, loadProfile, mergeProfiles, record, interests, rng, session, summary };
 })();

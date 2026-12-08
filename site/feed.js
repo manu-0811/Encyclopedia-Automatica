@@ -15,6 +15,7 @@
   const READ_KEY = 'automatica-read'; // written by site.js on every entry page
   const BATCH = 6;
   const today = () => Math.floor(Date.now() / 86400000);
+  const now = () => Date.now() / 86400000;
   const areaLabel = new Map(data.areas);
 
   // ---- Storage (it can be missing, full or blocked: the feed then simply doesn't learn) ----
@@ -34,6 +35,7 @@
   let saveTimer;
   const saveNow = () => {
     clearTimeout(saveTimer);
+    profile = F.mergeProfiles(F.loadProfile(get(KEY)), profile);
     try {
       localStorage.setItem(KEY, JSON.stringify(profile));
     } catch {}
@@ -114,9 +116,9 @@
     );
 
     const vote = (value) => {
-      const now = profile.items[it.s]?.m || 0;
-      const next = now === value ? 0 : value;
-      F.record(profile, it.s, next === 1 ? 'more' : next === -1 ? 'less' : 'neutral', today());
+      const current = profile.items[it.s]?.m || 0;
+      const next = current === value ? 0 : value;
+      F.record(profile, it.s, next === 1 ? 'more' : next === -1 ? 'less' : 'neutral', now());
       saveNow();
       more.setAttribute('aria-pressed', String(next === 1));
       less.setAttribute('aria-pressed', String(next === -1));
@@ -159,9 +161,9 @@
     if (seconds < 1) return;
     if (!counted.has(slug)) {
       counted.add(slug);
-      F.record(profile, slug, 'seen', today());
+      F.record(profile, slug, 'seen', now());
     }
-    F.record(profile, slug, ['dwell', Math.min(seconds, 120)], today());
+    F.record(profile, slug, ['dwell', Math.min(seconds, 120)], now());
     save();
   };
   const observer =
@@ -196,7 +198,7 @@
   list.addEventListener('click', (e) => {
     const a = e.target.closest?.('a[data-open]');
     if (!a) return;
-    F.record(profile, a.dataset.open, 'open', today());
+    F.record(profile, a.dataset.open, 'open', now());
     saveNow();
   });
 
@@ -251,6 +253,19 @@
     panel.append(el('ul', {}, ...lines.map((t) => el('li', {}, t))));
   }
   renderPanel();
+
+  addEventListener('storage', (e) => {
+    if (e.key !== null && e.key !== KEY) return;
+    if (e.newValue === null) {
+      profile = F.emptyProfile();
+      visibleSince.clear();
+      counted.clear();
+    } else {
+      profile = F.mergeProfiles(profile, F.loadProfile(e.newValue));
+    }
+    rerank();
+    renderPanel();
+  });
 
   document.getElementById('feed-reset')?.addEventListener('click', () => {
     profile = F.emptyProfile();

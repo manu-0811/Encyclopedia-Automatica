@@ -95,6 +95,36 @@ test('profile: record counts events and forgets the oldest entries', () => {
   assert.ok(!('a' in p.items) && 's449' in p.items);
 });
 
+test('profile: mergeProfiles keeps votes from both tabs and resolves conflicts by latest timestamp', () => {
+  const tabA = F.emptyProfile();
+  const tabB = F.emptyProfile();
+  F.record(tabA, 'gradient-descent', 'more', DAY + 0.1);
+  F.record(tabB, 'double-slit', 'less', DAY + 0.2);
+  // Both tabs touch the same entry on the same day at different times.
+  F.record(tabA, 'sourdough', 'open', DAY + 0.1);
+  F.record(tabA, 'sourdough', 'more', DAY + 0.3);
+  F.record(tabB, 'sourdough', ['dwell', 12], DAY + 0.2);
+  F.record(tabB, 'sourdough', 'less', DAY + 0.2);
+
+  const merged = F.mergeProfiles(tabA, tabB);
+  assert.equal(merged.items['gradient-descent'].m, 1);
+  assert.equal(merged.items['double-slit'].m, -1);
+  assert.deepEqual(merged.items.sourdough, { o: 1, i: 0, d: 12, m: 1, t: DAY + 0.3 });
+
+  const tabC = F.emptyProfile();
+  F.record(tabC, 'sourdough', 'neutral', DAY + 0.3);
+  assert.equal(F.mergeProfiles(merged, tabC).items.sourdough.m, 0);
+  assert.equal(F.mergeProfiles(tabC, merged).items.sourdough.m, 1);
+
+  const a = F.emptyProfile();
+  const b = F.emptyProfile();
+  for (let i = 0; i < 250; i++) F.record(a, `a${i}`, 'seen', 10 + i);
+  for (let i = 0; i < 250; i++) F.record(b, `b${i}`, 'seen', 20 + i);
+  const capped = F.mergeProfiles(a, b);
+  assert.equal(Object.keys(capped.items).length, 400);
+  assert.ok(!('a0' in capped.items) && 'b249' in capped.items);
+});
+
 test('interests: opening, lingering and "more" add up; "less" overrides', () => {
   const p = F.emptyProfile();
   F.record(p, 'a', 'open', 1);
